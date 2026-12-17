@@ -1,0 +1,1447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Potions Master's Gambit — Severus Snape's Hogwarts Chess</title>
+<style>
+  :root {
+    --bg-dungeon: #0a0d0b;
+    --bg-stone: #121714;
+    --bg-parchment: #1a221d;
+    --slytherin-green: #1a472a;
+    --slytherin-emerald: #2a623d;
+    --slytherin-glow: #39ff88;
+    --silver: #c8d1cc;
+    --silver-dim: #7d8a82;
+    --gold-potion: #d4af37;
+    --danger-crimson: #9e2a2b;
+    --danger-glow: #ff4d4d;
+    --sq-last-move: rgba(212, 175, 55, 0.25);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: radial-gradient(circle at 50% 20%, #152119 0%, var(--bg-dungeon) 85%);
+    color: var(--silver);
+    font-family: 'Georgia', 'Times New Roman', serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+    overflow-x: hidden;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--slytherin-emerald);
+    padding-bottom: 10px;
+    width: 100%;
+    max-width: 1200px;
+  }
+
+  header h1 {
+    font-size: 1.9rem;
+    letter-spacing: 2px;
+    color: var(--silver);
+    text-shadow: 0 0 12px rgba(42, 98, 61, 0.8);
+    text-transform: uppercase;
+  }
+
+  header p {
+    font-style: italic;
+    color: var(--silver-dim);
+    font-size: 0.95rem;
+    margin-top: 4px;
+  }
+
+  .mode-tabs {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .tab-btn {
+    background: var(--bg-stone);
+    color: var(--silver);
+    border: 1px solid var(--slytherin-emerald);
+    padding: 9px 18px;
+    font-family: inherit;
+    font-size: 0.95rem;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: all 0.25s ease;
+    letter-spacing: 0.5px;
+  }
+
+  .tab-btn:hover {
+    background: var(--slytherin-green);
+    box-shadow: 0 0 10px rgba(57, 255, 136, 0.2);
+  }
+
+  .tab-btn.active {
+    background: var(--slytherin-emerald);
+    color: #fff;
+    border-color: var(--slytherin-glow);
+    box-shadow: 0 0 14px rgba(57, 255, 136, 0.35);
+    font-weight: bold;
+  }
+
+  .main-container {
+    display: grid;
+    grid-template-columns: minmax(320px, 560px) minmax(300px, 440px);
+    gap: 24px;
+    width: 100%;
+    max-width: 1120px;
+    align-items: start;
+  }
+
+  @media (max-width: 900px) {
+    .main-container {
+      grid-template-columns: 1fr;
+      justify-items: center;
+    }
+  }
+
+  /* 3D Perspective Board Wrapper */
+  .board-stage {
+    perspective: 1100px;
+    width: 100%;
+    max-width: 540px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .board-frame {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    background: linear-gradient(145deg, #1d2821, #0b0f0c);
+    padding: 14px;
+    border-radius: 10px;
+    border: 2px solid var(--slytherin-emerald);
+    box-shadow:
+      0 22px 45px rgba(0, 0, 0, 0.85),
+      0 0 25px rgba(26, 71, 42, 0.4),
+      inset 0 0 15px rgba(0, 0, 0, 0.9);
+    transform: rotateX(14deg);
+    transform-style: preserve-3d;
+    transition: transform 0.4s ease;
+  }
+
+  .board-frame.flat-view {
+    transform: rotateX(0deg);
+  }
+
+  .chessboard {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    grid-template-rows: repeat(8, 1fr);
+    width: 100%;
+    height: 100%;
+    border: 1px solid #090c0a;
+    position: relative;
+  }
+
+  .square {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.15s ease;
+  }
+
+  .square.light {
+    background: linear-gradient(135deg, #435449 0%, #334038 100%);
+  }
+
+  .square.dark {
+    background: linear-gradient(135deg, #19221d 0%, #101613 100%);
+  }
+
+  .square.selected {
+    background: rgba(57, 255, 136, 0.35) !important;
+    box-shadow: inset 0 0 12px var(--slytherin-glow);
+  }
+
+  .square.last-move {
+    background-color: var(--sq-last-move);
+    box-shadow: inset 0 0 10px rgba(212, 175, 55, 0.4);
+  }
+
+  .square.in-check {
+    background: radial-gradient(circle, rgba(255, 77, 77, 0.65) 10%, rgba(158, 42, 43, 0.4) 80%) !important;
+    animation: pulseCheck 1.4s infinite alternate;
+  }
+
+  @keyframes pulseCheck {
+    from { box-shadow: inset 0 0 8px var(--danger-glow); }
+    to { box-shadow: inset 0 0 22px var(--danger-glow); }
+  }
+
+  /* Inline Legal Move Indicators */
+  .legal-dot {
+    width: 28%;
+    height: 28%;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--slytherin-glow) 20%, rgba(42, 98, 61, 0.85) 85%);
+    box-shadow: 0 0 8px var(--slytherin-glow);
+    pointer-events: none;
+    z-index: 3;
+    transition: transform 0.15s ease;
+  }
+
+  .square:hover .legal-dot {
+    transform: scale(1.25);
+  }
+
+  .legal-capture {
+    position: absolute;
+    inset: 6%;
+    border-radius: 50%;
+    border: 3px solid var(--danger-glow);
+    box-shadow: 0 0 10px rgba(255, 77, 77, 0.7), inset 0 0 8px rgba(255, 77, 77, 0.4);
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  .coord-rank, .coord-file {
+    position: absolute;
+    font-size: 0.65rem;
+    font-family: sans-serif;
+    color: rgba(200, 209, 204, 0.45);
+    pointer-events: none;
+  }
+  .coord-rank { top: 2px; left: 3px; }
+  .coord-file { bottom: 1px; right: 3px; }
+
+  /* 3D-Styled Hogwarts Chess Pieces */
+  .piece-3d {
+    width: 82%;
+    height: 82%;
+    border-radius: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    z-index: 2;
+    transform: translateY(-4px);
+    transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.2s ease;
+  }
+
+  .square:hover .piece-3d {
+    transform: translateY(-7px) scale(1.05);
+  }
+
+  /* White Pieces: Silver & Enchanted Marble */
+  .piece-3d.white {
+    background: radial-gradient(circle at 32% 28%, #ffffff 0%, #d7e0db 45%, #8a9990 85%, #56635b 100%);
+    color: #0e1410;
+    border: 1.5px solid #eef5f0;
+    box-shadow:
+      0 6px 0 #4d5952,
+      0 10px 14px rgba(0, 0, 0, 0.75),
+      inset 0 2px 4px rgba(255, 255, 255, 0.9);
+  }
+
+  /* Black Pieces: Obsidian & Slytherin Emerald Core */
+  .piece-3d.black {
+    background: radial-gradient(circle at 32% 28%, #47594e 0%, #1d2621 48%, #0a0e0c 90%, #000000 100%);
+    color: #e6f2eb;
+    border: 1.5px solid #3a5c47;
+    box-shadow:
+      0 6px 0 #060907,
+      0 10px 15px rgba(0, 0, 0, 0.9),
+      inset 0 2px 5px rgba(57, 255, 136, 0.25);
+  }
+
+  .piece-glyph {
+    font-size: clamp(1.35rem, 3.3vw, 2.05rem);
+    line-height: 1;
+    filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.5));
+  }
+
+  .piece-3d.white .piece-glyph {
+    color: #141c17;
+    text-shadow: 0 1px 0 rgba(255,255,255,0.7);
+  }
+
+  .piece-3d.black .piece-glyph {
+    color: #7ef2a9;
+    text-shadow: 0 0 6px rgba(57, 255, 136, 0.45);
+  }
+
+  .piece-title {
+    font-size: 0.5rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    font-family: sans-serif;
+    font-weight: bold;
+    opacity: 0.85;
+    margin-top: -2px;
+  }
+
+  /* Controls under board */
+  .board-controls {
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .ctrl-btn {
+    background: var(--bg-parchment);
+    color: var(--silver);
+    border: 1px solid #344d3e;
+    padding: 7px 12px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .ctrl-btn:hover {
+    border-color: var(--slytherin-glow);
+    color: #fff;
+  }
+
+  /* Right Side Panel: Snape's Tutoring & Error Analysis */
+  .tutor-panel {
+    background: linear-gradient(180deg, var(--bg-stone) 0%, #0d120f 100%);
+    border: 1px solid var(--slytherin-emerald);
+    border-radius: 8px;
+    padding: 18px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.7);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .snape-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid #26382d;
+    padding-bottom: 12px;
+  }
+
+  .snape-crest {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, var(--slytherin-emerald), #0a140e);
+    border: 1.5px solid var(--silver);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    box-shadow: 0 0 12px rgba(57, 255, 136, 0.25);
+    flex-shrink: 0;
+  }
+
+  .snape-meta h2 {
+    font-size: 1.15rem;
+    color: #fff;
+  }
+
+  .snape-meta span {
+    font-size: 0.8rem;
+    color: var(--slytherin-glow);
+    font-style: italic;
+  }
+
+  .dialogue-box {
+    background: rgba(10, 15, 12, 0.85);
+    border-left: 3px solid var(--slytherin-glow);
+    padding: 12px 14px;
+    border-radius: 0 6px 6px 0;
+    font-size: 0.94rem;
+    line-height: 1.5;
+    color: #e2ebe5;
+    min-height: 86px;
+  }
+
+  .dialogue-box.blunder {
+    border-left-color: var(--danger-glow);
+    background: rgba(45, 12, 14, 0.45);
+  }
+
+  .dialogue-box.brilliant {
+    border-left-color: var(--gold-potion);
+    background: rgba(42, 36, 12, 0.4);
+  }
+
+  .analysis-card {
+    background: var(--bg-parchment);
+    border: 1px solid #293b30;
+    border-radius: 6px;
+    padding: 12px;
+  }
+
+  .analysis-card h3 {
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--gold-potion);
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .eval-bar-container {
+    width: 100%;
+    height: 10px;
+    background: #090c0a;
+    border-radius: 5px;
+    overflow: hidden;
+    border: 1px solid #354a3d;
+    margin-bottom: 8px;
+  }
+
+  .eval-bar-fill {
+    height: 100%;
+    width: 50%;
+    background: linear-gradient(90deg, var(--silver), var(--slytherin-glow));
+    transition: width 0.4s ease;
+  }
+
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    text-align: center;
+    margin-top: 8px;
+  }
+
+  .metric-box {
+    background: #101613;
+    padding: 6px;
+    border-radius: 4px;
+    border: 1px solid #223027;
+  }
+
+  .metric-val {
+    font-size: 1rem;
+    font-weight: bold;
+    color: #fff;
+  }
+
+  .metric-lbl {
+    font-size: 0.7rem;
+    color: var(--silver-dim);
+    text-transform: uppercase;
+  }
+
+  .move-history {
+    max-height: 150px;
+    overflow-y: auto;
+    background: #0b0f0c;
+    border: 1px solid #223027;
+    border-radius: 4px;
+    padding: 8px;
+    font-family: monospace;
+    font-size: 0.84rem;
+    line-height: 1.55;
+  }
+
+  .move-entry {
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 1px solid #161f19;
+    padding: 2px 4px;
+  }
+
+  .tag-inaccuracy { color: #f0ad4e; }
+  .tag-mistake { color: #ff7b54; }
+  .tag-blunder { color: #ff4d4d; font-weight: bold; }
+  .tag-good { color: #39ff88; }
+
+  .practice-banner {
+    display: none;
+    background: rgba(212, 175, 55, 0.14);
+    border: 1px solid var(--gold-potion);
+    color: #f3dfa2;
+    padding: 8px 12px;
+    border-radius: 4px;
+    font-size: 0.85rem;
+    margin-bottom: 10px;
+    text-align: center;
+  }
+
+  .practice-banner.visible { display: block; }
+
+  .difficulty-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.85rem;
+    color: var(--silver-dim);
+  }
+
+  select {
+    background: #101613;
+    color: var(--silver);
+    border: 1px solid var(--slytherin-emerald);
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-family: inherit;
+  }
+
+  /* Promotion Modal */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.8);
+    z-index: 50;
+    align-items: center;
+    justify-content: center;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal-box {
+    background: var(--bg-stone);
+    border: 2px solid var(--gold-potion);
+    padding: 20px;
+    border-radius: 8px;
+    text-align: center;
+    max-width: 340px;
+  }
+  .promo-choices {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    margin-top: 14px;
+  }
+  .promo-btn {
+    background: var(--bg-parchment);
+    border: 1px solid var(--slytherin-glow);
+    color: #fff;
+    font-size: 1.8rem;
+    width: 56px;
+    height: 56px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .promo-btn:hover { background: var(--slytherin-emerald); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Potions Master's Gambit</h1>
+  <p>"Control your mind, discipline your pieces, and perhaps you will avoid embarrassing yourself." — Prof. S. Snape</p>
+</header>
+
+<div class="mode-tabs">
+  <button class="tab-btn active" id="tab-duel" onclick="switchMode('duel')">⚔️ Duel Severus Snape (AI Tutor)</button>
+  <button class="tab-btn" id="tab-practice" onclick="switchMode('practice')">🧪 Solo Practice Sandbox Board</button>
+</div>
+
+<div class="practice-banner" id="practice-banner">
+  <strong>Solo Practice Sandbox Active:</strong> Both sides are under your command. Test openings, set up tactics, flip sides, or request Snape's evaluation of any position.
+</div>
+
+<div class="main-container">
+  <!-- Left Column: 3D Chess Board -->
+  <div class="board-stage">
+    <div class="board-frame" id="board-frame">
+      <div class="chessboard" id="chessboard"></div>
+    </div>
+
+    <div class="board-controls">
+      <button class="ctrl-btn" onclick="resetCurrentBoard()">↺ Reset Board</button>
+      <button class="ctrl-btn" onclick="undoMove()">↶ Undo Move</button>
+      <button class="ctrl-btn" onclick="toggle3DView()">📐 Toggle 3D Tilt</button>
+      <button class="ctrl-btn" onclick="flipBoard()">⇅ Flip Board</button>
+      <button class="ctrl-btn" onclick="askSnapeHint()">🐍 Snape's Hint</button>
+    </div>
+  </div>
+
+  <!-- Right Column: AI Tutoring & Error Analysis -->
+  <div class="tutor-panel">
+    <div class="snape-header">
+      <div class="snape-crest">🐍</div>
+      <div class="snape-meta">
+        <h2>Professor Severus Snape</h2>
+        <span id="status-subtitle">Potions Master &amp; Legilimens • Your Turn (White)</span>
+      </div>
+    </div>
+
+    <div class="difficulty-row" id="difficulty-row">
+      <label for="ai-level">Snape's Occlumency Depth:</label>
+      <select id="ai-level">
+        <option value="1">First-Year Remedial (Depth 1)</option>
+        <option value="2" selected>O.W.L. Standard (Depth 2)</option>
+        <option value="3">N.E.W.T. Master (Depth 3)</option>
+      </select>
+    </div>
+
+    <div class="dialogue-box" id="snape-dialogue">
+      "We begin. White moves first. Click any piece to inspect its legal trajectories—and try not to leave your King exposed like a dunderhead."
+    </div>
+
+    <div class="analysis-card">
+      <h3>
+        <span>Legilimency Position Analysis</span>
+        <span id="eval-score">0.00</span>
+      </h3>
+      <div class="eval-bar-container">
+        <div class="eval-bar-fill" id="eval-bar"></div>
+      </div>
+      <div id="tactical-feedback" style="font-size: 0.83rem; color: var(--silver); line-height: 1.4;">
+        Opening symmetry intact. Contest the central squares (e4, d4, e5, d5) and develop your Knights before your Queen.
+      </div>
+      <div class="metrics-grid">
+        <div class="metric-box">
+          <div class="metric-val" id="stat-accuracy">100%</div>
+          <div class="metric-lbl">Accuracy</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-val" id="stat-blunders">0</div>
+          <div class="metric-lbl">Blunders</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-val" id="stat-best">0</div>
+          <div class="metric-lbl">Master Moves</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="analysis-card">
+      <h3><span>Scroll of Moves &amp; Error Log</span></h3>
+      <div class="move-history" id="move-history">
+        <div style="color: var(--silver-dim); font-style: italic;">No moves recorded yet...</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Pawn Promotion Dialog -->
+<div class="modal-overlay" id="promo-modal">
+  <div class="modal-box">
+    <h3 style="color: var(--gold-potion); margin-bottom: 6px;">Transfiguration Promotion</h3>
+    <p style="font-size: 0.85rem; color: var(--silver);">Choose the form your pawn shall assume:</p>
+    <div class="promo-choices" id="promo-choices"></div>
+  </div>
+</div>
+
+<script>
+const PIECE_INFO = {
+  wK: { glyph: '♔', title: 'Headmaster', val: 20000 },
+  wQ: { glyph: '♕', title: 'Archmage',   val: 900 },
+  wR: { glyph: '♖', title: 'Tower',      val: 500 },
+  wB: { glyph: '♗', title: 'Seer',       val: 330 },
+  wN: { glyph: '♘', title: 'Hippogriff', val: 320 },
+  wP: { glyph: '♙', title: 'Prefect',    val: 100 },
+  bK: { glyph: '♚', title: 'Half-Blood', val: 20000 },
+  bQ: { glyph: '♛', title: 'Bellatrix',  val: 900 },
+  bR: { glyph: '♜', title: 'Azkaban',    val: 500 },
+  bB: { glyph: '♝', title: 'Legilimens', val: 330 },
+  bN: { glyph: '♞', title: 'Thestral',   val: 320 },
+  bP: { glyph: '♟', title: 'Slytherin',  val: 100 }
+};
+
+const PST = {
+  P: [
+    [0,  0,  0,  0,  0,  0,  0,  0],
+    [50, 50, 50, 50, 50, 50, 50, 50],
+    [10, 10, 20, 30, 30, 20, 10, 10],
+    [5,  5, 10, 25, 25, 10,  5,  5],
+    [0,  0,  0, 20, 20,  0,  0,  0],
+    [5, -5,-10,  0,  0,-10, -5,  5],
+    [5, 10, 10,-20,-20, 10, 10,  5],
+    [0,  0,  0,  0,  0,  0,  0,  0]
+  ],
+  N: [
+    [-50,-40,-30,-30,-30,-30,-40,-50],
+    [-40,-20,  0,  0,  0,  0,-20,-40],
+    [-30,  0, 10, 15, 15, 10,  0,-30],
+    [-30,  5, 15, 20, 20, 15,  5,-30],
+    [-30,  0, 15, 20, 20, 15,  0,-30],
+    [-30,  5, 10, 15, 15, 10,  5,-30],
+    [-40,-20,  0,  5,  5,  0,-20,-40],
+    [-50,-40,-30,-30,-30,-30,-40,-50]
+  ],
+  B: [
+    [-20,-10,-10,-10,-10,-10,-10,-20],
+    [-10,  0,  0,  0,  0,  0,  0,-10],
+    [-10,  0,  5, 10, 10,  5,  0,-10],
+    [-10,  5,  5, 10, 10,  5,  5,-10],
+    [-10,  0, 10, 10, 10, 10,  0,-10],
+    [-10, 10, 10, 10, 10, 10, 10,-10],
+    [-10,  5,  0,  0,  0,  0,  5,-10],
+    [-20,-10,-10,-10,-10,-10,-10,-20]
+  ],
+  R: [
+    [0,  0,  0,  0,  0,  0,  0,  0],
+    [5, 10, 10, 10, 10, 10, 10,  5],
+    [-5, 0,  0,  0,  0,  0,  0, -5],
+    [-5, 0,  0,  0,  0,  0,  0, -5],
+    [-5, 0,  0,  0,  0,  0,  0, -5],
+    [-5, 0,  0,  0,  0,  0,  0, -5],
+    [-5, 0,  0,  0,  0,  0,  0, -5],
+    [0,  0,  0,  5,  5,  0,  0,  0]
+  ],
+  Q: [
+    [-20,-10,-10, -5, -5,-10,-10,-20],
+    [-10,  0,  0,  0,  0,  0,  0,-10],
+    [-10,  0,  5,  5,  5,  5,  0,-10],
+    [-5,   0,  5,  5,  5,  5,  0, -5],
+    [0,    0,  5,  5,  5,  5,  0, -5],
+    [-10,  5,  5,  5,  5,  5,  0,-10],
+    [-10,  0,  5,  0,  0,  0,  0,-10],
+    [-20,-10,-10, -5, -5,-10,-10,-20]
+  ],
+  K: [
+    [-30,-40,-40,-50,-50,-40,-40,-30],
+    [-30,-40,-40,-50,-50,-40,-40,-30],
+    [-30,-40,-40,-50,-50,-40,-40,-30],
+    [-30,-40,-40,-50,-50,-40,-40,-30],
+    [-20,-30,-30,-40,-40,-30,-30,-20],
+    [-10,-20,-20,-20,-20,-20,-20,-10],
+    [20,  20,  0,  0,  0,  0, 20, 20],
+    [20,  30, 10,  0,  0, 10, 30, 20]
+  ]
+};
+
+function createInitialState() {
+  return {
+    board: [
+      ['bR','bN','bB','bQ','bK','bB','bN','bR'],
+      ['bP','bP','bP','bP','bP','bP','bP','bP'],
+      [null,null,null,null,null,null,null,null],
+      [null,null,null,null,null,null,null,null],
+      [null,null,null,null,null,null,null,null],
+      [null,null,null,null,null,null,null,null],
+      ['wP','wP','wP','wP','wP','wP','wP','wP'],
+      ['wR','wN','wB','wQ','wK','wB','wN','wR']
+    ],
+    turn: 'w',
+    castling: { wK: true, wQ: true, bK: true, bQ: true },
+    ep: null,
+    history: [],
+    snapshots: [],
+    lastMove: null,
+    stats: { moves: 0, blunders: 0, best: 0, totalLoss: 0 }
+  };
+}
+
+const gameStates = {
+  duel: createInitialState(),
+  practice: createInitialState()
+};
+
+let activeMode = 'duel';
+let selectedSq = null;
+let legalMovesForSelected = [];
+let flipped = false;
+let is3D = true;
+let aiThinking = false;
+
+function getState() {
+  return gameStates[activeMode];
+}
+
+function cloneState(st) {
+  return {
+    board: st.board.map(row => [...row]),
+    turn: st.turn,
+    castling: { ...st.castling },
+    ep: st.ep ? { ...st.ep } : null,
+    history: [...st.history],
+    snapshots: [],
+    lastMove: st.lastMove ? { ...st.lastMove } : null,
+    stats: { ...st.stats }
+  };
+}
+
+function inBounds(r, c) {
+  return r >= 0 && r < 8 && c >= 0 && c < 8;
+}
+
+function sqName(r, c) {
+  return 'abcdefgh'[c] + (8 - r);
+}
+
+function getPseudoMoves(st, color) {
+  const moves = [];
+  const b = st.board;
+  const enemy = color === 'w' ? 'b' : 'w';
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const p = b[r][c];
+      if (!p || p[0] !== color) continue;
+      const type = p[1];
+
+      if (type === 'P') {
+        const dir = color === 'w' ? -1 : 1;
+        const startRow = color === 'w' ? 6 : 1;
+        const promoRow = color === 'w' ? 0 : 7;
+
+        if (inBounds(r + dir, c) && !b[r + dir][c]) {
+          if (r + dir === promoRow) {
+            ['Q','R','B','N'].forEach(pr => moves.push({ from:{r,c}, to:{r:r+dir,c}, promo:pr }));
+          } else {
+            moves.push({ from:{r,c}, to:{r:r+dir,c} });
+            if (r === startRow && !b[r + 2 * dir][c]) {
+              moves.push({ from:{r,c}, to:{r:r+2*dir,c}, doublePawn: true });
+            }
+          }
+        }
+        for (const dc of [-1, 1]) {
+          const nr = r + dir, nc = c + dc;
+          if (!inBounds(nr, nc)) continue;
+          const target = b[nr][nc];
+          if (target && target[0] === enemy) {
+            if (nr === promoRow) {
+              ['Q','R','B','N'].forEach(pr => moves.push({ from:{r,c}, to:{r:nr,c:nc}, capture:target, promo:pr }));
+            } else {
+              moves.push({ from:{r,c}, to:{r:nr,c:nc}, capture:target });
+            }
+          } else if (st.ep && st.ep.r === nr && st.ep.c === nc) {
+            moves.push({ from:{r,c}, to:{r:nr,c:nc}, capture: enemy + 'P', isEP: true });
+          }
+        }
+      } else if (type === 'N') {
+        const jumps = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+        for (const [dr, dc] of jumps) {
+          const nr = r + dr, nc = c + dc;
+          if (!inBounds(nr, nc)) continue;
+          if (!b[nr][nc] || b[nr][nc][0] === enemy) {
+            moves.push({ from:{r,c}, to:{r:nr,c:nc}, capture: b[nr][nc] || null });
+          }
+        }
+      } else if (type === 'B' || type === 'R' || type === 'Q') {
+        const dirs = [];
+        if (type === 'B' || type === 'Q') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+        if (type === 'R' || type === 'Q') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+        for (const [dr, dc] of dirs) {
+          let nr = r + dr, nc = c + dc;
+          while (inBounds(nr, nc)) {
+            if (!b[nr][nc]) {
+              moves.push({ from:{r,c}, to:{r:nr,c:nc} });
+            } else {
+              if (b[nr][nc][0] === enemy) {
+                moves.push({ from:{r,c}, to:{r:nr,c:nc}, capture: b[nr][nc] });
+              }
+              break;
+            }
+            nr += dr; nc += dc;
+          }
+        }
+      } else if (type === 'K') {
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (dr === 0 && dc === 0) continue;
+            const nr = r + dr, nc = c + dc;
+            if (!inBounds(nr, nc)) continue;
+            if (!b[nr][nc] || b[nr][nc][0] === enemy) {
+              moves.push({ from:{r,c}, to:{r:nr,c:nc}, capture: b[nr][nc] || null });
+            }
+          }
+        }
+        const homeRow = color === 'w' ? 7 : 0;
+        if (r === homeRow && c === 4) {
+          if (st.castling[color + 'K'] && !b[homeRow][5] && !b[homeRow][6] && b[homeRow][7] === color + 'R') {
+            moves.push({ from:{r,c}, to:{r:homeRow,c:6}, castle: 'K' });
+          }
+          if (st.castling[color + 'Q'] && !b[homeRow][3] && !b[homeRow][2] && !b[homeRow][1] && b[homeRow][0] === color + 'R') {
+            moves.push({ from:{r,c}, to:{r:homeRow,c:2}, castle: 'Q' });
+          }
+        }
+      }
+    }
+  }
+  return moves;
+}
+
+function isSquareAttacked(st, targetR, targetC, byColor) {
+  const b = st.board;
+  const pDir = byColor === 'w' ? 1 : -1;
+  for (const dc of [-1, 1]) {
+    const pr = targetR + pDir, pc = targetC + dc;
+    if (inBounds(pr, pc) && b[pr][pc] === byColor + 'P') return true;
+  }
+  const jumps = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+  for (const [dr, dc] of jumps) {
+    const nr = targetR + dr, nc = targetC + dc;
+    if (inBounds(nr, nc) && b[nr][nc] === byColor + 'N') return true;
+  }
+  for (let dr = -1; dr <= 1; dr++) {
+    for (let dc = -1; dc <= 1; dc++) {
+      if (dr === 0 && dc === 0) continue;
+      const nr = targetR + dr, nc = targetC + dc;
+      if (inBounds(nr, nc) && b[nr][nc] === byColor + 'K') return true;
+    }
+  }
+  for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+    let nr = targetR + dr, nc = targetC + dc;
+    while (inBounds(nr, nc)) {
+      if (b[nr][nc]) {
+        if (b[nr][nc] === byColor + 'R' || b[nr][nc] === byColor + 'Q') return true;
+        break;
+      }
+      nr += dr; nc += dc;
+    }
+  }
+  for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+    let nr = targetR + dr, nc = targetC + dc;
+    while (inBounds(nr, nc)) {
+      if (b[nr][nc]) {
+        if (b[nr][nc] === byColor + 'B' || b[nr][nc] === byColor + 'Q') return true;
+        break;
+      }
+      nr += dr; nc += dc;
+    }
+  }
+  return false;
+}
+
+function findKing(st, color) {
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (st.board[r][c] === color + 'K') return { r, c };
+    }
+  }
+  return null;
+}
+
+function isInCheck(st, color) {
+  const k = findKing(st, color);
+  if (!k) return true;
+  return isSquareAttacked(st, k.r, k.c, color === 'w' ? 'b' : 'w');
+}
+
+function applyMoveClone(st, move) {
+  const next = cloneState(st);
+  const b = next.board;
+  const piece = b[move.from.r][move.from.c];
+  const color = piece[0];
+  const type = piece[1];
+
+  b[move.from.r][move.from.c] = null;
+
+  if (move.isEP) {
+    const capRow = color === 'w' ? move.to.r + 1 : move.to.r - 1;
+    b[capRow][move.to.c] = null;
+  }
+
+  b[move.to.r][move.to.c] = move.promo ? color + move.promo : piece;
+
+  if (move.castle) {
+    const row = move.from.r;
+    if (move.castle === 'K') {
+      b[row][5] = color + 'R';
+      b[row][7] = null;
+    } else {
+      b[row][3] = color + 'R';
+      b[row][0] = null;
+    }
+  }
+
+  if (type === 'K') {
+    next.castling[color + 'K'] = false;
+    next.castling[color + 'Q'] = false;
+  }
+  if (piece === 'wR' && move.from.r === 7 && move.from.c === 0) next.castling.wQ = false;
+  if (piece === 'wR' && move.from.r === 7 && move.from.c === 7) next.castling.wK = false;
+  if (piece === 'bR' && move.from.r === 0 && move.from.c === 0) next.castling.bQ = false;
+  if (piece === 'bR' && move.from.r === 0 && move.from.c === 7) next.castling.bK = false;
+  if (move.to.r === 7 && move.to.c === 0) next.castling.wQ = false;
+  if (move.to.r === 7 && move.to.c === 7) next.castling.wK = false;
+  if (move.to.r === 0 && move.to.c === 0) next.castling.bQ = false;
+  if (move.to.r === 0 && move.to.c === 7) next.castling.bK = false;
+
+  if (move.doublePawn) {
+    next.ep = { r: (move.from.r + move.to.r) / 2, c: move.from.c };
+  } else {
+    next.ep = null;
+  }
+
+  next.turn = color === 'w' ? 'b' : 'w';
+  next.lastMove = { from: move.from, to: move.to };
+  return next;
+}
+
+function getLegalMoves(st, color = st.turn) {
+  const pseudo = getPseudoMoves(st, color);
+  const enemy = color === 'w' ? 'b' : 'w';
+  return pseudo.filter(m => {
+    if (m.castle) {
+      if (isInCheck(st, color)) return false;
+      const row = m.from.r;
+      const passCol = m.castle === 'K' ? 5 : 3;
+      if (isSquareAttacked(st, row, passCol, enemy)) return false;
+    }
+    const after = applyMoveClone(st, m);
+    return !isInCheck(after, color);
+  });
+}
+
+function evaluateBoard(st) {
+  let score = 0;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const p = st.board[r][c];
+      if (!p) continue;
+      const color = p[0];
+      const type = p[1];
+      const base = PIECE_INFO[p].val;
+      const pstRow = color === 'w' ? r : 7 - r;
+      const posBonus = PST[type] ? PST[type][pstRow][c] : 0;
+      score += color === 'w' ? (base + posBonus) : -(base + posBonus);
+    }
+  }
+  return score;
+}
+
+function minimax(st, depth, alpha, beta, maximizing) {
+  const legal = getLegalMoves(st);
+  if (depth === 0 || legal.length === 0) {
+    if (legal.length === 0) {
+      if (isInCheck(st, st.turn)) {
+        return { score: maximizing ? -99999 - depth : 99999 + depth };
+      }
+      return { score: 0 };
+    }
+    return { score: evaluateBoard(st) };
+  }
+
+  legal.sort((a, b) => (b.capture ? 10 : 0) - (a.capture ? 10 : 0));
+
+  let bestMove = legal[0];
+  if (maximizing) {
+    let maxEval = -Infinity;
+    for (const m of legal) {
+      const ev = minimax(applyMoveClone(st, m), depth - 1, alpha, beta, false).score;
+      if (ev > maxEval) {
+        maxEval = ev;
+        bestMove = m;
+      }
+      alpha = Math.max(alpha, ev);
+      if (beta <= alpha) break;
+    }
+    return { score: maxEval, move: bestMove };
+  } else {
+    let minEval = Infinity;
+    for (const m of legal) {
+      const ev = minimax(applyMoveClone(st, m), depth - 1, alpha, beta, true).score;
+      if (ev < minEval) {
+        minEval = ev;
+        bestMove = m;
+      }
+      beta = Math.min(beta, ev);
+      if (beta <= alpha) break;
+    }
+    return { score: minEval, move: bestMove };
+  }
+}
+
+function formatNotation(st, move, nextSt) {
+  const piece = st.board[move.from.r][move.from.c];
+  const type = piece[1];
+  if (move.castle === 'K') return 'O-O';
+  if (move.castle === 'Q') return 'O-O-O';
+  let s = type === 'P' ? '' : type;
+  if (move.capture) {
+    if (type === 'P') s += 'abcdefgh'[move.from.c];
+    s += 'x';
+  }
+  s += sqName(move.to.r, move.to.c);
+  if (move.promo) s += '=' + move.promo;
+  const oppLegal = getLegalMoves(nextSt);
+  if (isInCheck(nextSt, nextSt.turn)) {
+    s += oppLegal.length === 0 ? '#' : '+';
+  }
+  return s;
+}
+
+function analyzeAndTutor(prevSt, move, nextSt, notation) {
+  const mover = prevSt.turn;
+  const isMaximizing = mover === 'w';
+  const bestSearch = minimax(prevSt, 2, -Infinity, Infinity, isMaximizing);
+  const actualEval = minimax(nextSt, 2, -Infinity, Infinity, !isMaximizing).score;
+
+  const cpLoss = isMaximizing
+    ? Math.max(0, bestSearch.score - actualEval)
+    : Math.max(0, actualEval - bestSearch.score);
+
+  let grade = 'good';
+  let badge = '✓ Sound';
+  let snapeLine = '';
+  let tacticTip = '';
+  const bestMoveStr = bestSearch.move ? formatNotation(prevSt, bestSearch.move, applyMoveClone(prevSt, bestSearch.move)) : '';
+
+  const movedPiece = nextSt.board[move.to.r][move.to.c];
+  const enemy = mover === 'w' ? 'b' : 'w';
+  const isHung = isSquareAttacked(nextSt, move.to.r, move.to.c, enemy);
+
+  if (cpLoss >= 250) {
+    grade = 'blunder';
+    badge = '?? Blunder';
+    snapeLine = `"Pathetic. ${notation} is a catastrophic blunder! You have practically handed me material on a silver platter. ${bestMoveStr ? 'Even a first-year would have played ' + bestMoveStr + '.' : ''}"`;
+    tacticTip = isHung
+      ? `Blunder Alert: Your ${PIECE_INFO[movedPiece].title} on ${sqName(move.to.r, move.to.c)} stepped onto an undefended or overloaded square. Always check opponent captures before releasing a piece.`
+      : `Blunder Alert: ${notation} lost significant positional or material value (~-${(cpLoss/100).toFixed(1)} pawns). ${bestMoveStr} maintained control.`;
+  } else if (cpLoss >= 110) {
+    grade = 'mistake';
+    badge = '? Mistake';
+    snapeLine = `"Sloppy concentration. ${notation} weakens your position unnecessarily. Had you bothered to calculate ${bestMoveStr}, you might have retained initiative."`;
+    tacticTip = `Mistake (-${(cpLoss/100).toFixed(1)}): ${bestMoveStr} offered stronger coordination and king safety than ${notation}.`;
+  } else if (cpLoss >= 55) {
+    grade = 'inaccuracy';
+    badge = '?! Inaccuracy';
+    snapeLine = `"Passable, though imprecise. ${notation} allows counterplay. ${bestMoveStr} was sharper."`;
+    tacticTip = `Inaccuracy (-${(cpLoss/100).toFixed(1)}): Slight loss of tempo. Consider ${bestMoveStr} in similar structures.`;
+  } else {
+    grade = 'good';
+    badge = cpLoss <= 10 ? '★ Master' : '✓ Good';
+    const praises = [
+      `"Adequate. ${notation} shows a glimmer of discipline. Do not let it go to your head."`,
+      `"Precise. You actually kept your mind closed to distractions on ${notation}."`,
+      `"Hmm. ${notation} is a sound brewing of pressure. Let us see if you can sustain it."`
+    ];
+    snapeLine = praises[Math.floor(Math.random() * praises.length)];
+    tacticTip = `Strong Move: ${notation} preserves balance and contests key squares effectively.`;
+  }
+
+  if (mover === 'w' || activeMode === 'practice') {
+    nextSt.stats.moves++;
+    if (grade === 'blunder') nextSt.stats.blunders++;
+    if (cpLoss <= 15) nextSt.stats.best++;
+    nextSt.stats.totalLoss += Math.min(cpLoss, 500);
+  }
+
+  updateEvalUI(actualEval, grade, snapeLine, tacticTip, nextSt);
+  return { grade, badge };
+}
+
+function updateEvalUI(evalCp, grade, snapeLine, tacticTip, st) {
+  const pawns = (evalCp / 100).toFixed(2);
+  document.getElementById('eval-score').textContent = (evalCp > 0 ? '+' : '') + pawns;
+
+  const clamped = Math.max(-800, Math.min(800, evalCp));
+  const pct = 50 + (clamped / 800) * 45;
+  document.getElementById('eval-bar').style.width = pct + '%';
+
+  const dlg = document.getElementById('snape-dialogue');
+  dlg.className = 'dialogue-box' + (grade === 'blunder' ? ' blunder' : grade === 'good' ? ' brilliant' : '');
+  dlg.textContent = snapeLine;
+
+  document.getElementById('tactical-feedback').textContent = tacticTip;
+
+  const avgLoss = st.stats.moves > 0 ? st.stats.totalLoss / st.stats.moves : 0;
+  const acc = Math.max(12, Math.round(100 - avgLoss * 0.22));
+  document.getElementById('stat-accuracy').textContent = acc + '%';
+  document.getElementById('stat-blunders').textContent = st.stats.blunders;
+  document.getElementById('stat-best').textContent = st.stats.best;
+}
+
+function commitMove(move) {
+  const st = getState();
+  const prevSnapshot = cloneState(st);
+  st.snapshots.push(prevSnapshot);
+
+  const nextSt = applyMoveClone(st, move);
+  nextSt.snapshots = st.snapshots;
+  nextSt.stats = { ...st.stats };
+
+  const notation = formatNotation(st, move, nextSt);
+  const analysis = analyzeAndTutor(st, move, nextSt, notation);
+
+  nextSt.history = [
+    ...st.history,
+    {
+      ply: st.history.length + 1,
+      color: st.turn,
+      notation,
+      grade: analysis.grade,
+      badge: analysis.badge
+    }
+  ];
+
+  gameStates[activeMode] = nextSt;
+  selectedSq = null;
+  legalMovesForSelected = [];
+  renderAll();
+
+  const legalNext = getLegalMoves(nextSt);
+  if (legalNext.length === 0) {
+    const check = isInCheck(nextSt, nextSt.turn);
+    const dlg = document.getElementById('snape-dialogue');
+    if (check) {
+      const winner = nextSt.turn === 'w' ? 'Severus Snape (Black)' : 'White';
+      dlg.textContent = nextSt.turn === 'w'
+        ? '"Checkmate. Your defenses crumbled just as I anticipated. Study the error log and try again."'
+        : '"Checkmate... Well played. It appears you possess some measure of strategic aptitude after all."';
+      document.getElementById('status-subtitle').textContent = `Checkmate — ${winner} Wins!`;
+    } else {
+      dlg.textContent = '"Stalemate. Neither side claims victory—a draw born of mutual stubbornness."';
+      document.getElementById('status-subtitle').textContent = 'Game Drawn by Stalemate';
+    }
+    return;
+  }
+
+  if (activeMode === 'duel' && nextSt.turn === 'b') {
+    aiThinking = true;
+    document.getElementById('status-subtitle').textContent = 'Snape is brewing his response...';
+    setTimeout(() => {
+      const current = getState();
+      if (activeMode !== 'duel' || current.turn !== 'b') {
+        aiThinking = false;
+        return;
+      }
+      const depth = parseInt(document.getElementById('ai-level').value, 10) || 2;
+      const aiChoice = minimax(current, depth, -Infinity, Infinity, false);
+      aiThinking = false;
+      if (aiChoice.move) {
+        commitMove(aiChoice.move);
+      }
+    }, 380);
+  }
+}
+
+function handleSquareClick(r, c) {
+  if (aiThinking) return;
+  const st = getState();
+  if (activeMode === 'duel' && st.turn !== 'w') return;
+
+  const matchingMoves = legalMovesForSelected.filter(m => m.to.r === r && m.to.c === c);
+  if (matchingMoves.length > 0) {
+    if (matchingMoves.length > 1 && matchingMoves[0].promo) {
+      openPromotionModal(matchingMoves);
+    } else {
+      commitMove(matchingMoves[0]);
+    }
+    return;
+  }
+
+  const piece = st.board[r][c];
+  if (piece && piece[0] === st.turn) {
+    if (selectedSq && selectedSq.r === r && selectedSq.c === c) {
+      selectedSq = null;
+      legalMovesForSelected = [];
+    } else {
+      selectedSq = { r, c };
+      legalMovesForSelected = getLegalMoves(st, st.turn).filter(m => m.from.r === r && m.from.c === c);
+    }
+  } else {
+    selectedSq = null;
+    legalMovesForSelected = [];
+  }
+  renderBoard();
+}
+
+function openPromotionModal(promoMoves) {
+  const color = getState().turn;
+  const container = document.getElementById('promo-choices');
+  container.innerHTML = '';
+  promoMoves.forEach(m => {
+    const btn = document.createElement('button');
+    btn.className = 'promo-btn';
+    btn.textContent = PIECE_INFO[color + m.promo].glyph;
+    btn.title = PIECE_INFO[color + m.promo].title;
+    btn.onclick = () => {
+      document.getElementById('promo-modal').classList.remove('open');
+      commitMove(m);
+    };
+    container.appendChild(btn);
+  });
+  document.getElementById('promo-modal').classList.add('open');
+}
+
+function renderBoard() {
+  const st = getState();
+  const boardEl = document.getElementById('chessboard');
+  boardEl.innerHTML = '';
+
+  const checkColor = isInCheck(st, st.turn) ? st.turn : null;
+  const kingPos = checkColor ? findKing(st, checkColor) : null;
+
+  for (let i = 0; i < 8; i++) {
+    for (let j = 0; j < 8; j++) {
+      const r = flipped ? 7 - i : i;
+      const c = flipped ? 7 - j : j;
+
+      const sq = document.createElement('div');
+      const isLight = (r + c) % 2 === 0;
+      sq.className = 'square ' + (isLight ? 'light' : 'dark');
+
+      if (selectedSq && selectedSq.r === r && selectedSq.c === c) {
+        sq.classList.add('selected');
+      }
+      if (st.lastMove && ((st.lastMove.from.r === r && st.lastMove.from.c === c) || (st.lastMove.to.r === r && st.lastMove.to.c === c))) {
+        sq.classList.add('last-move');
+      }
+      if (kingPos && kingPos.r === r && kingPos.c === c) {
+        sq.classList.add('in-check');
+      }
+
+      if (j === 0) {
+        const rk = document.createElement('span');
+        rk.className = 'coord-rank';
+        rk.textContent = 8 - r;
+        sq.appendChild(rk);
+      }
+      if (i === 7) {
+        const fl = document.createElement('span');
+        fl.className = 'coord-file';
+        fl.textContent = 'abcdefgh'[c];
+        sq.appendChild(fl);
+      }
+
+      const piece = st.board[r][c];
+      if (piece) {
+        const pDiv = document.createElement('div');
+        pDiv.className = 'piece-3d ' + (piece[0] === 'w' ? 'white' : 'black');
+        pDiv.innerHTML = `<span class="piece-glyph">${PIECE_INFO[piece].glyph}</span><span class="piece-title">${PIECE_INFO[piece].title}</span>`;
+        sq.appendChild(pDiv);
+      }
+
+      const legalTarget = legalMovesForSelected.find(m => m.to.r === r && m.to.c === c);
+      if (legalTarget) {
+        const ind = document.createElement('div');
+        ind.className = (piece || legalTarget.isEP) ? 'legal-capture' : 'legal-dot';
+        sq.appendChild(ind);
+      }
+
+      sq.onclick = () => handleSquareClick(r, c);
+      boardEl.appendChild(sq);
+    }
+  }
+}
+
+function renderHistory() {
+  const st = getState();
+  const histEl = document.getElementById('move-history');
+  if (st.history.length === 0) {
+    histEl.innerHTML = '<div style="color: var(--silver-dim); font-style: italic;">No moves recorded yet...</div>';
+    return;
+  }
+  histEl.innerHTML = '';
+  for (let i = 0; i < st.history.length; i += 2) {
+    const wMove = st.history[i];
+    const bMove = st.history[i + 1];
+    const row = document.createElement('div');
+    row.className = 'move-entry';
+    const turnNum = Math.floor(i / 2) + 1;
+    const wHtml = `<span>${turnNum}. <strong>${wMove.notation}</strong> <span class="tag-${wMove.grade}">[${wMove.badge}]</span></span>`;
+    const bHtml = bMove
+      ? `<span><strong>${bMove.notation}</strong> <span class="tag-${bMove.grade}">[${bMove.badge}]</span></span>`
+      : '<span style="color:var(--silver-dim)">...</span>';
+    row.innerHTML = wHtml + bHtml;
+    histEl.appendChild(row);
+  }
+  histEl.scrollTop = histEl.scrollHeight;
+}
+
+function renderAll() {
+  const st = getState();
+  renderBoard();
+  renderHistory();
+  const turnText = st.turn === 'w' ? 'White to Move' : 'Black to Move';
+  document.getElementById('status-subtitle').textContent =
+    activeMode === 'duel'
+      ? `Potions Master & Legilimens • ${turnText}`
+      : `Solo Practice Sandbox • ${turnText}`;
+}
+
+function switchMode(mode) {
+  if (aiThinking) return;
+  activeMode = mode;
+  selectedSq = null;
+  legalMovesForSelected = [];
+
+  document.getElementById('tab-duel').classList.toggle('active', mode === 'duel');
+  document.getElementById('tab-practice').classList.toggle('active', mode === 'practice');
+  document.getElementById('practice-banner').classList.toggle('visible', mode === 'practice');
+  document.getElementById('difficulty-row').style.display = mode === 'duel' ? 'flex' : 'none';
+
+  const st = getState();
+  const evalCp = evaluateBoard(st);
+  updateEvalUI(
+    evalCp,
+    'good',
+    mode === 'duel'
+      ? '"Back to our duel. Focus your mind and make your move."'
+      : '"Your private practice cauldron. Experiment with both White and Black pieces freely—I shall critique every error."',
+    mode === 'practice'
+      ? 'Sandbox Mode: Click any White or Black piece on its turn to test variations and inspect real-time error feedback.'
+      : 'Duel Mode: Outmaneuver Professor Snape while keeping your blunder count at zero.',
+    st
+  );
+  renderAll();
+}
+
+function resetCurrentBoard() {
+  if (aiThinking) return;
+  gameStates[activeMode] = createInitialState();
+  selectedSq = null;
+  legalMovesForSelected = [];
+  updateEvalUI(
+    0,
+    'good',
+    '"A clean slate. Try to apply what you learned—if you learned anything at all."',
+    'Board reset to starting Hogwarts formation.',
+    getState()
+  );
+  renderAll();
+}
+
+function undoMove() {
+  if (aiThinking) return;
+  const st = getState();
+  if (st.snapshots.length === 0) return;
+  let prev = st.snapshots.pop();
+  if (activeMode === 'duel' && prev.turn === 'b' && st.snapshots.length > 0) {
+    prev = st.snapshots.pop();
+  }
+  gameStates[activeMode] = prev;
+  selectedSq = null;
+  legalMovesForSelected = [];
+  document.getElementById('snape-dialogue').textContent =
+    '"Reversing time like a clumsy Time-Turner user? Very well—reconsider your move."';
+  renderAll();
+}
+
+function toggle3DView() {
+  is3D = !is3D;
+  document.getElementById('board-frame').classList.toggle('flat-view', !is3D);
+}
+
+function flipBoard() {
+  flipped = !flipped;
+  renderBoard();
+}
+
+function askSnapeHint() {
+  if (aiThinking) return;
+  const st = getState();
+  const isMax = st.turn === 'w';
+  const res = minimax(st, 2, -Infinity, Infinity, isMax);
+  if (!res.move) return;
+  const moveStr = formatNotation(st, res.move, applyMoveClone(st, res.move));
+  selectedSq = { r: res.move.from.r, c: res.move.from.c };
+  legalMovesForSelected = getLegalMoves(st, st.turn).filter(
+    m => m.from.r === selectedSq.r && m.from.c === selectedSq.c
+  );
+  renderBoard();
+  document.getElementById('snape-dialogue').textContent =
+    `"Must I spoon-feed you? Inspect ${sqName(res.move.from.r, res.move.from.c)} and consider ${moveStr}. Do not expect such charity again."`;
+}
+
+renderAll();
+</script>
+</body>
+</html>
